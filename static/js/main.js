@@ -545,12 +545,7 @@ function makeEnhancedTable(tableId, config = {}) {
   
   // Detect table type and create appropriate column toggles
   const headers = Array.from(table.querySelectorAll('thead th'));
-  const headerTexts = headers.map(h => h.textContent.toLowerCase());
-  
-  // Institution table: first column after rank should be "Institution" (not reviewer name)
-  // For reviewer tables, we should see "reviewer" in headers, and Institution should NOT be the second column
-  const hasReviewerHeaders = headerTexts.some(h => h.includes('reviewer'));
-  const isInstitutionTable = !hasReviewerHeaders && headerTexts[1] && headerTexts[1].includes('institution');
+  const isInstitutionTable = headers[1]?.textContent.trim() === 'Institution';
   
   
   let columnToggles = '';
@@ -631,16 +626,17 @@ function makeEnhancedTable(tableId, config = {}) {
   function extractTableData() {
     const rows = Array.from(table.querySelectorAll('tbody tr'));
     tableData = rows.map(row => {
-      const cells = Array.from(row.cells);
+      const cells = Array.from(row.cells, cell => cell.textContent.trim());
       return {
         element: row,
-        rank: cells[0]?.textContent?.trim() || '',
-        name: cells[1]?.textContent?.trim() || '',
-        institution: cells[2]?.textContent?.trim() || '',
-        metric1: cells[3]?.textContent?.trim() || '',
-        metric2: cells[4]?.textContent?.trim() || '',
-        metric3: cells[5]?.textContent?.trim() || '',
-        searchText: cells.map(cell => cell.textContent?.trim() || '').join(' ').toLowerCase()
+        rank: cells[0] || '',
+        name: cells[1] || '',
+        institution: cells[isInstitutionTable ? 1 : 2] || '',
+        reviewerCount: isInstitutionTable ? cells[2] || '' : '',
+        totalReviews: cells[3] || '',
+        recognizedReviews: cells[4] || '',
+        recognitionRate: cells[5] || '',
+        searchText: cells.join(' ').toLowerCase()
       };
     });
     filteredData = [...tableData];
@@ -684,58 +680,14 @@ function makeEnhancedTable(tableId, config = {}) {
     
     filteredData.forEach((item, index) => {
       const rankClass = index === 0 ? 'rank-1' : index === 1 ? 'rank-2' : index === 2 ? 'rank-3' : '';
-      const recognitionRate = item.metric3.includes('%') ? parseFloat(item.metric3.replace('%', '')) || 0 : 0;
-      
-      // Adapt card content based on table type
-      let title, subtitle, metrics;
-      if (isInstitutionTable) {
-        title = item.institution;
-        subtitle = `${item.metric1} reviewers recognized`;
-        metrics = `
-          <div class="card-metric">
-            <span class="card-metric-label">Total Reviewers</span>
-            <span class="card-metric-value">${item.metric1}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Total Reviews</span>
-            <span class="card-metric-value">${item.metric2}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Recognized Reviews</span>
-            <span class="card-metric-value">${item.metric3}</span>
-          </div>
-        `;
-      } else {
-        title = item.name;
-        subtitle = item.institution;
-        metrics = `
-          <div class="card-metric">
-            <span class="card-metric-label">Total Reviews</span>
-            <span class="card-metric-value">${item.metric1}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Recognized</span>
-            <span class="card-metric-value">${item.metric2}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Recognition Rate</span>
-            <div>
-              <span class="card-metric-value">${item.metric3}</span>
-              <div class="card-metric-bar">
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: ${recognitionRate}%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
+      const recognitionRate = parseFloat(item.recognitionRate) || 0;
+      const subtitle = isInstitutionTable ? `${item.reviewerCount} reviewers recognized` : item.institution;
       
       const cardHtml = `
         <div class="data-card" style="animation-delay: ${Math.min(index * 0.05, 0.5)}s" data-index="${index}">
           <div class="card-header">
             <div>
-              <h3 class="card-title">${title}</h3>
+              <h3 class="card-title">${item.name}</h3>
               <p class="card-subtitle">${subtitle}</p>
             </div>
             <div class="card-rank">
@@ -743,11 +695,35 @@ function makeEnhancedTable(tableId, config = {}) {
             </div>
           </div>
           <div class="card-content">
-            ${metrics}
+            <div class="card-metric">
+              <span class="card-metric-label">Total Reviews</span>
+              <span class="card-metric-value">${item.totalReviews}</span>
+            </div>
+            <div class="card-metric">
+              <span class="card-metric-label">Recognized</span>
+              <span class="card-metric-value">${item.recognizedReviews}</span>
+            </div>
+            <div class="card-metric">
+              <span class="card-metric-label">Recognition Rate</span>
+              <div>
+                <span class="card-metric-value">${item.recognitionRate}</span>
+                <div class="card-metric-bar">
+                  <div class="progress-bar">
+                    <div class="progress-fill" style="width: ${recognitionRate}%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       `;
       cardsContainer.insertAdjacentHTML('beforeend', cardHtml);
+      if (isInstitutionTable) {
+        const profileLink = item.element.cells[1]?.querySelector('a');
+        if (profileLink) {
+          cardsContainer.lastElementChild.querySelector('.card-title').replaceChildren(profileLink.cloneNode(true));
+        }
+      }
     });
     
     // Add swipe support to cards
@@ -895,16 +871,16 @@ function makeEnhancedTable(tableId, config = {}) {
         '<h3 style="margin: 0 0 1rem 0; color: var(--primary-ink);">🏛️ Institution Details</h3>' +
         '<p><strong>Institution:</strong> ' + item.institution + '</p>' +
         '<p><strong>Rank:</strong> #' + item.rank + '</p>' +
-        '<p><strong>Total Reviewers:</strong> ' + item.metric1 + '</p>' +
-        '<p><strong>Total Reviews:</strong> ' + item.metric2 + '</p>' +
-        '<p><strong>Recognized Reviews:</strong> ' + item.metric3 + '</p>';
+        '<p><strong>Total Reviewers:</strong> ' + item.reviewerCount + '</p>' +
+        '<p><strong>Total Reviews:</strong> ' + item.totalReviews + '</p>' +
+        '<p><strong>Recognized Reviews:</strong> ' + item.recognizedReviews + '</p>';
     } else {
       detailContent = 
         '<h3 style="margin: 0 0 1rem 0; color: var(--primary-ink);">👤 Reviewer Details</h3>' +
         '<p><strong>Name:</strong> ' + item.name + '</p>' +
         '<p><strong>Institution:</strong> ' + item.institution + '</p>' +
         '<p><strong>Rank:</strong> #' + item.rank + '</p>' +
-        '<p><strong>Performance:</strong> ' + item.metric3 + ' recognition rate</p>';
+        '<p><strong>Performance:</strong> ' + item.recognitionRate + ' recognition rate</p>';
     }
     
     tooltip.innerHTML = detailContent +
