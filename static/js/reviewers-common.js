@@ -55,7 +55,7 @@ class ReviewerPageManager {
     
     if (loadCharts) {
       this.createRecognitionChart(reviewerData, 'rev_abs');
-      this.createPercentageChart();
+      this.createPercentageChartFromData(reviewerData, 'rev_pct');
     }
   }
 
@@ -172,21 +172,6 @@ class ReviewerPageManager {
     if (url) {
       window.location.href = url;
     }
-  }
-
-  /**
-   * Creates percentage chart from all-cycles data
-   */
-  createPercentageChart() {
-    fetch('/data/metrics/top_people_absolute.json')
-      .then(r => r.json())
-      .then(data => {
-        this.createPercentageChartFromData(data, 'rev_pct');
-      })
-      .catch(err => {
-        console.error('Error loading percentage data:', err);
-        this.handleChartError('rev_pct', 'Unable to load percentage data');
-      });
   }
 
   /**
