@@ -443,10 +443,6 @@ function loadReviewerDatabase() {
       .then(response => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json();
-      })
-      .then(database => {
-        window.reviewerDatabase = database;
-        return database;
       });
   }
   return reviewerDatabaseRequest;
@@ -699,7 +695,7 @@ function makeEnhancedTable(tableId, config = {}) {
     }
     
     filteredData.forEach((item, index) => {
-      const rankClass = index === 0 ? 'rank-1' : index === 1 ? 'rank-2' : index === 2 ? 'rank-3' : '';
+      const rankClass = ['1', '2', '3'].includes(item.rank) ? `rank-${item.rank}` : '';
       const recognitionRate = parseFloat(item.recognitionRate) || 0;
       const subtitle = isInstitutionTable ? `${item.reviewerCount} reviewers recognized` : item.institution;
       
@@ -738,11 +734,9 @@ function makeEnhancedTable(tableId, config = {}) {
         </div>
       `;
       cardsContainer.insertAdjacentHTML('beforeend', cardHtml);
-      if (isInstitutionTable) {
-        const profileLink = item.element.cells[1]?.querySelector('a');
-        if (profileLink) {
-          cardsContainer.lastElementChild.querySelector('.card-title').replaceChildren(profileLink.cloneNode(true));
-        }
+      const profileLink = item.element.cells[1]?.querySelector('a');
+      if (profileLink) {
+        cardsContainer.lastElementChild.querySelector('.card-title').replaceChildren(profileLink.cloneNode(true));
       }
     });
     
@@ -750,22 +744,6 @@ function makeEnhancedTable(tableId, config = {}) {
     addSwipeSupport();
   }
   
-  // Function to find reviewer profile URL
-  function getReviewerProfileUrl(name, institution) {
-    // Check if reviewer database is available globally
-    if (typeof window.reviewerDatabase !== 'undefined') {
-      const key = `${name}|${institution}`;
-      for (const [openreviewId, reviewerData] of Object.entries(window.reviewerDatabase)) {
-        if ((reviewerData.name === name && reviewerData.institution === institution) ||
-            (reviewerData.source_keys || []).includes(key)) {
-          const urlSafeId = openreviewId.replace('~', '').replace(/[\/\\]/g, '-');
-          return `/reviewer/${urlSafeId}/`;
-        }
-      }
-    }
-    return null;
-  }
-
   // Add swipe support for mobile card interactions
   function addSwipeSupport() {
     const cards = cardsContainer.querySelectorAll('.data-card');
@@ -837,28 +815,20 @@ function makeEnhancedTable(tableId, config = {}) {
         isDragging = false;
       }, { passive: true });
       
-      // Add click functionality for navigation to reviewer profiles
-      card.addEventListener('click', (e) => {
-        if (!isDragging) {
-          const index = parseInt(card.dataset.index);
-          const item = filteredData[index];
-          
-          // Only navigate for reviewer cards (not institution cards)
-          if (!isInstitutionTable && item.name && item.institution) {
-            // Try to find profile URL
-            const profileUrl = getReviewerProfileUrl(item.name, item.institution);
-            if (profileUrl) {
-              window.location.href = profileUrl;
-              return;
-            }
-          }
-          
-          // Fallback: Add a subtle pulse effect if no navigation
-          card.style.transform = 'scale(0.98)';
-          setTimeout(() => {
-            card.style.transform = '';
-          }, 150);
+      card.addEventListener('click', event => {
+        if (isDragging || event.target.closest('a')) return;
+
+        const profileLink = card.querySelector('.card-title a');
+        if (!isInstitutionTable && profileLink) {
+          window.location.href = profileLink.href;
+          return;
         }
+
+        // Brief feedback when tapping a card without navigating.
+        card.style.transform = 'scale(0.98)';
+        setTimeout(() => {
+          card.style.transform = '';
+        }, 150);
       });
     });
   }
