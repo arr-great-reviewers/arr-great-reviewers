@@ -32,6 +32,7 @@ import shutil
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 from typing import Any, Dict, Tuple
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -55,8 +56,9 @@ BASE_URL = "https://arrgreatreviewers.org"
 def _asset_version() -> str:
     """Short content hash of the CSS/JS, appended as ?v= so browsers drop stale copies."""
     digest = hashlib.sha256()
-    for path in sorted(Path("static").glob("*/*.[cj]s")):
-        digest.update(path.read_bytes())
+    for path in sorted(Path("static").glob("*/*")):
+        if path.suffix in {".css", ".js"} and path.is_file():
+            digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
 
 
@@ -92,14 +94,18 @@ def _configure(env: Environment) -> Environment:
     return env
 
 
-def render(template: str, context: dict, out: Path) -> None:
-    env = _configure(
+@cache
+def _template_environment() -> Environment:
+    return _configure(
         Environment(
             loader=FileSystemLoader(str(TEMPLATES)),
             autoescape=select_autoescape(["html", "xml"]),
         )
     )
-    tmpl = env.get_template(template)
+
+
+def render(template: str, context: dict, out: Path) -> None:
+    tmpl = _template_environment().get_template(template)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(tmpl.render(**context), encoding="utf-8")
 
@@ -109,16 +115,7 @@ def render_template_parallel(task_data: Tuple[str, Dict[str, Any], Path]) -> boo
     template_name, context, output_path = task_data
 
     try:
-        # Each process gets its own Jinja2 environment
-        env = _configure(
-            Environment(
-                loader=FileSystemLoader(str(TEMPLATES)),
-                autoescape=select_autoescape(["html", "xml"]),
-                cache_size=500,
-            )
-        )
-
-        template = env.get_template(template_name)
+        template = _template_environment().get_template(template_name)
         content = template.render(**context)
 
         # Ensure directory exists (thread-safe with exist_ok=True)
@@ -197,10 +194,15 @@ def generate_pages_parallel(
         f"Generated {successful}/{len(tasks)} {page_type} pages in {elapsed:.1f}s ({rate:.1f} pages/sec)"
     )
 
+    if successful != len(tasks):
+        raise RuntimeError(
+            f"{page_type.capitalize()} page rendering failed ({successful}/{len(tasks)} succeeded)"
+        )
+
     return successful
 
 
-def write_institution_redirects(institution_db: dict) -> int:
+def write_institution_redirects(institution_db: dict) -> set[Path]:
     """Keep old institution URLs working after spellings were merged.
 
     Every spelling in ARR's data used to get its own page at the slug of that exact
@@ -226,6 +228,7 @@ def write_institution_redirects(institution_db: dict) -> int:
             }:
                 if old_id and old_id != new_id and old_id not in institution_db:
                     targets.setdefault(old_id, new_id)
+    pages = set()
     for old_id, new_id in targets.items():
         url = f"/institution/{new_id}/"
         out = SITE / "institution" / old_id / "index.html"
@@ -238,7 +241,34 @@ def write_institution_redirects(institution_db: dict) -> int:
             f'<body><p>This page moved to <a href="{url}">{url}</a>.</p></body></html>',
             encoding="utf-8",
         )
-    return len(targets)
+        pages.add(out)
+    return pages
+
+
+def prune_stale_profile_pages(page_type: str, current_pages: set[Path]) -> None:
+    """Remove obsolete generated profiles and redirects after a complete build."""
+    for page in (SITE / page_type).glob("*/index.html"):
+        if (
+            page in current_pages
+            or page.parent.is_symlink()
+            or page.is_symlink()
+            or not page.is_file()
+        ):
+            continue
+        html = page.read_text(encoding="utf-8", errors="replace")
+        generated_profile = (
+            f'<div class="{page_type}-profile">' in html
+            and '<meta property="og:site_name" content="ARR Great Reviewers">' in html
+        )
+        generated_redirect = (
+            page_type == "institution"
+            and '<meta http-equiv="refresh" content="0; url=/institution/' in html
+            and '<meta name="robots" content="noindex"><title>Moved</title>' in html
+        )
+        if generated_profile or generated_redirect:
+            page.unlink()
+            if not any(page.parent.iterdir()):
+                page.parent.rmdir()
 
 
 def generate_sitemap(
@@ -349,11 +379,12 @@ def build_site(
         )
 
     # Old URLs of institution spellings that are now merged
+    redirect_pages: set[Path] = set()
     if institution_db_source.exists():
-        moved = write_institution_redirects(
+        redirect_pages = write_institution_redirects(
             json.loads(institution_db_source.read_text(encoding="utf-8"))
         )
-        print(f"Wrote {moved} institution redirects")
+        print(f"Wrote {len(redirect_pages)} institution redirects")
 
     # Copy OpenReview profile mapping for JavaScript lookup, minus opted-out reviewers
     # and without the real affiliation of anyone who asked to hide it
@@ -379,6 +410,7 @@ def build_site(
                     k
                     for k, v in entries.items()
                     if hidden & set(v.get("openreview_profiles", []))
+                    or get_reviewer_openreview_id(*k.split("|", 1), mapping) in hidden
                 ]:
                     entry = entries.pop(key)
                     entry["institution"] = HIDDEN_AFFILIATION
@@ -463,9 +495,9 @@ def build_site(
     # Generate individual reviewer pages (only for reviewers with OpenReview IDs)
     # When building a single reviewer, automatically skip building all reviewers
     # When building a single institution, also skip building all reviewers for performance
+    reviewer_tasks = []
     if not skip_reviewers and not single_reviewer and not single_institution:
         # Prepare all reviewer page tasks for parallel generation
-        reviewer_tasks = []
         for openreview_id, reviewer_data in reviewer_db.items():
             # URL-encode the OpenReview ID for file system compatibility
             # OpenReview IDs are in format ~First_LastN, we need to make them URL-safe
@@ -521,9 +553,9 @@ def build_site(
     # Generate individual institution pages
     # When building a single institution, automatically skip building all institutions
     # When building a single reviewer, also skip building all institutions for performance
+    institution_tasks = []
     if not skip_institutions and not single_institution and not single_reviewer:
         # Prepare all institution page tasks for parallel generation
-        institution_tasks = []
         for url_safe_id, institution_data in institution_db.items():
             institution_context = {
                 **common,
@@ -569,6 +601,19 @@ def build_site(
 
     # Generate sitemap.xml
     generate_sitemap(cycles, reviewer_db, institution_db)
+
+    if not (
+        skip_reviewers or skip_institutions or single_reviewer or single_institution
+    ):
+        if reviewer_db_source.is_file():
+            prune_stale_profile_pages(
+                "reviewer", {path for _, _, path in reviewer_tasks}
+            )
+        if institution_db_source.is_file():
+            prune_stale_profile_pages(
+                "institution",
+                {path for _, _, path in institution_tasks} | redirect_pages,
+            )
 
 
 if __name__ == "__main__":

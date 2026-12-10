@@ -30,7 +30,9 @@
 VENV=.venv
 PY=$(VENV)/bin/python
 
-build: data metrics site
+build: data
+	$(MAKE) metrics
+	$(MAKE) site
 
 # Full build that requires all reviewers to be mapped
 build-mapped: data
@@ -45,20 +47,25 @@ map-openreview-check: install
 	$(PY) -m src.map_openreview_profiles check --fail-on-missing
 
 map-openreview-check-top: install
-	$(PY) -m src.reviewer_utils
 	$(PY) -m src.map_openreview_profiles check --top-n-per-cycle 100 --fail-on-missing
 
 map-openreview-reprocess-top: install
 	$(PY) -m src.map_openreview_profiles reprocess-top --top-n-per-cycle 100
 
 # Fast build: rebuild all pages except individual reviewer pages
-build-fast: data metrics site-fast
+build-fast: data
+	$(MAKE) metrics
+	$(MAKE) site-fast
 
 # Single reviewer build: rebuild everything + one specific reviewer (MarekSuppa1)
-build-single-reviewer: data metrics site-single-reviewer
+build-single-reviewer: data
+	$(MAKE) metrics
+	$(MAKE) site-single-reviewer
 
 # Single institution build: rebuild everything + one specific institution (Google)
-build-single-institution: data metrics site-single-institution
+build-single-institution: data
+	$(MAKE) metrics
+	$(MAKE) site-single-institution
 
 venv:
 	uv venv $(VENV) --clear

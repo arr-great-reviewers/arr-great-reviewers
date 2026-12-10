@@ -5,7 +5,14 @@ import re
 from pathlib import Path
 from typing import Dict
 
-from src.reviewer_utils import canonical_institution, format_cycle
+from src.reviewer_utils import (
+    canonical_institution,
+    format_cycle,
+    get_reviewer_openreview_id,
+    load_excluded_reviewers,
+    load_hidden_affiliations,
+    load_reviewer_mappings,
+)
 
 
 def slugify_institution(institution_name: str) -> str:
@@ -80,32 +87,43 @@ def build_institution_database() -> Dict[str, Dict]:
     with open(inst_file, "r", encoding="utf-8") as f:
         institutions_data = json.load(f)
 
-    # Load reviewer database to get individual reviewer data per institution
-    reviewer_db_file = Path("data/reviewers_database.json")
-    reviewer_db = {}
-    if reviewer_db_file.exists():
-        with open(reviewer_db_file, "r", encoding="utf-8") as f:
-            reviewer_db = json.load(f)
+    # Group metrics by page ID and index the names used in cycle data.
+    institution_groups = {}
+    institution_id_by_name = {}
+    for inst_data in institutions_data:
+        inst_name = inst_data["institution"]
+        url_safe_id = institution_name_to_url_safe_id(inst_name)
+        institution_groups.setdefault(url_safe_id, []).append(inst_data)
+        institution_id_by_name[inst_name] = url_safe_id
 
-    # Load cycle data for institution-specific cycle performance
+    # Keep the display name for each reviewer eligible for a linked card.
+    reviewer_db_file = Path("data/reviewers_database.json")
+    reviewer_names = {}
+    if reviewer_db_file.exists():
+        private_ids = load_excluded_reviewers() | load_hidden_affiliations()
+        with open(reviewer_db_file, "r", encoding="utf-8") as f:
+            reviewer_names = {
+                profile_id: reviewer["name"]
+                for profile_id, reviewer in json.load(f).items()
+                if profile_id not in private_ids
+            }
+    reviewer_mappings = load_reviewer_mappings() if reviewer_names else {}
+
+    # Index raw rows by institution and cycle, preserving their source order.
     raw_data_dir = Path("data/raw")
-    cycle_data = {}
+    cycles_by_institution = {}
     # Sorted, so each institution's cycles are in chronological order
     for cycle_file in sorted(raw_data_dir.glob("*.json")):
         cycle_name = cycle_file.stem
         with open(cycle_file, "r", encoding="utf-8") as f:
-            cycle_data[cycle_name] = json.load(f)
-
-    # Build institution database
-    # First, group institutions by URL-safe ID to handle name variations
-    institution_groups = {}
-    for inst_data in institutions_data:
-        inst_name = inst_data["institution"]
-        url_safe_id = institution_name_to_url_safe_id(inst_name)
-
-        if url_safe_id not in institution_groups:
-            institution_groups[url_safe_id] = []
-        institution_groups[url_safe_id].append(inst_data)
+            for reviewer in json.load(f):
+                name = canonical_institution(reviewer["institution"])
+                url_safe_id = institution_id_by_name.get(name)
+                if url_safe_id is not None:
+                    institution_cycles = cycles_by_institution.setdefault(
+                        url_safe_id, {}
+                    )
+                    institution_cycles.setdefault(cycle_name, []).append(reviewer)
 
     # Now process each group, merging institutions with the same URL-safe ID
     for url_safe_id, inst_group in institution_groups.items():
@@ -118,18 +136,14 @@ def build_institution_database() -> Dict[str, Dict]:
         primary_inst = max(inst_group, key=lambda x: x["recognized"])
         merged_name = primary_inst["institution"]
 
-        # Get all institution names for reviewer matching
         all_inst_names = [inst["institution"] for inst in inst_group]
-
-        # Get reviewers from all institution name variations
-        institution_reviewers = []
-        for reviewer_id, reviewer in reviewer_db.items():
-            if reviewer["institution"] in all_inst_names:
-                institution_reviewers.append(reviewer)
 
         # Calculate cycle-specific data for this institution group
         cycles = {}
-        for cycle_name, cycle_reviewers in cycle_data.items():
+        reviewer_totals = {}
+        for cycle_name, cycle_reviewers in cycles_by_institution.get(
+            url_safe_id, {}
+        ).items():
             cycle_inst_data = {
                 "recognized": 0,
                 "reviewed": 0,
@@ -138,18 +152,36 @@ def build_institution_database() -> Dict[str, Dict]:
             }
 
             for reviewer in cycle_reviewers:
-                if canonical_institution(reviewer["institution"]) in all_inst_names:
-                    cycle_inst_data["recognized"] += int(reviewer.get("recognized", 0))
-                    cycle_inst_data["reviewed"] += int(reviewer.get("reviewed", 0))
-                    cycle_inst_data["reviewer_count"] += 1
-                    cycle_inst_data["reviewers"].append(
-                        {
-                            "name": reviewer["name"],
-                            "recognized": int(reviewer.get("recognized", 0)),
-                            "reviewed": int(reviewer.get("reviewed", 0)),
-                            "percentage": float(reviewer.get("percentage", 0.0)),
-                        }
-                    )
+                recognized = int(reviewer.get("recognized", 0))
+                reviewed = int(reviewer.get("reviewed", 0))
+                cycle_inst_data["recognized"] += recognized
+                cycle_inst_data["reviewed"] += reviewed
+                cycle_inst_data["reviewer_count"] += 1
+                cycle_inst_data["reviewers"].append(
+                    {
+                        "name": reviewer["name"],
+                        "recognized": recognized,
+                        "reviewed": reviewed,
+                        "percentage": float(reviewer.get("percentage", 0.0)),
+                    }
+                )
+
+                profile_id = get_reviewer_openreview_id(
+                    reviewer["name"], reviewer["institution"], reviewer_mappings
+                )
+                if profile_id is None or profile_id not in reviewer_names:
+                    continue
+                totals = reviewer_totals.setdefault(
+                    profile_id,
+                    {
+                        "name": reviewer_names[profile_id],
+                        "openreview_id": profile_id,
+                        "total_recognized": 0,
+                        "total_reviewed": 0,
+                    },
+                )
+                totals["total_recognized"] += recognized
+                totals["total_reviewed"] += reviewed
 
             # Calculate recognition rate for this cycle
             cycle_inst_data["recognition_rate"] = (
@@ -163,16 +195,19 @@ def build_institution_database() -> Dict[str, Dict]:
                 key=lambda x: (x["recognized"], x["percentage"]), reverse=True
             )
 
-            # Only cycles where this institution had reviewers
-            if cycle_inst_data["reviewer_count"]:
-                cycles[cycle_name] = cycle_inst_data
+            cycles[cycle_name] = cycle_inst_data
 
-        # Top reviewers from this institution (across all cycles)
+        # Rank the reviews each reviewer wrote under this institution's affiliation.
+        for totals in reviewer_totals.values():
+            reviewed = totals["total_reviewed"]
+            totals["recognition_rate"] = (
+                totals["total_recognized"] / reviewed if reviewed > 0 else 0.0
+            )
         top_reviewers = sorted(
-            institution_reviewers,
+            reviewer_totals.values(),
             key=lambda x: (x["total_recognized"], x["recognition_rate"]),
             reverse=True,
-        )  # All reviewers, sorted by performance
+        )
 
         # Calculate overall recognition rate
         overall_recognition_rate = (

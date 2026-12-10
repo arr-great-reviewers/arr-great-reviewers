@@ -53,7 +53,8 @@ To reprocess only those top reviewers:
 uv run python -m src.map_openreview_profiles reprocess-top --top-n-per-cycle 100 --cycles 2025_07,2025_10
 ```
 
-Note: `map-openreview-reprocess-top` uses existing `data/metrics/reviewers_*.json` files. If those files are stale or missing, run `make metrics` first.
+Both commands rank reviewers from `data/raw` so the mapping uses the affiliation
+as ARR wrote it. Run `make data` first if you need to download the cycle files.
 
 Profile lookup uses the OpenReview `profiles/search` API, which requires login. Provide
 authenticated OpenReview cookies via environment variables:

@@ -53,9 +53,8 @@ class InstitutionPageManager {
    * Loads data for all cycles
    */
   async loadAllCyclesData(loadCharts = true, loadStats = true) {
-    const [institutionData, reviewerData, institutionMappings] = await Promise.all([
+    const [institutionData, institutionMappings] = await Promise.all([
       fetch('/data/metrics/top_institutions_absolute.json').then(r => r.json()),
-      fetch('/data/metrics/top_people_absolute.json').then(r => r.json()),
       fetch('/data/institution_mappings.json').then(r => r.json()).catch(() => ({}))
     ]);
 

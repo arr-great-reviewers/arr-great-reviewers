@@ -3,6 +3,7 @@
 import json
 import os
 import tomllib
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
@@ -22,6 +23,8 @@ from rich.progress import (
 )
 from rich.table import Table
 from urllib3.util.retry import Retry
+
+from src.reviewer_utils import cycle_reviewer_rank_key
 
 app = typer.Typer(
     help="Map reviewer names to OpenReview profiles. Use 'incremental' to process only new reviewers."
@@ -655,47 +658,44 @@ def get_all_mapped_keys(results: Dict) -> set:
     return all_keys
 
 
-def load_top_reviewer_keys(
-    metrics_dir: Path, top_n_per_cycle: int, cycles: Optional[str]
-) -> set:
-    """Load name|institution keys for top N reviewers per cycle from metrics files."""
-    if not metrics_dir.exists():
-        console.print(
-            f"[red]Error: Metrics directory {metrics_dir} does not exist[/red]"
-        )
+def load_top_cycle_reviewers(
+    data_dir: Path,
+    metrics_dir: Optional[Path],
+    top_n_per_cycle: int,
+    cycles: Optional[str],
+) -> Iterator[tuple[str, List[Dict]]]:
+    """Read and rank raw cycle rows to keep their OpenReview mapping keys intact."""
+    source_dir = metrics_dir if metrics_dir is not None else data_dir
+    prefix = "reviewers_" if metrics_dir is not None else ""
+    if not source_dir.is_dir():
+        console.print(f"[red]Error: Directory {source_dir} does not exist[/red]")
         raise typer.Exit(1)
 
-    cycles_list = []
     if cycles:
         cycles_list = [c.strip() for c in cycles.split(",") if c.strip()]
     else:
-        for path in sorted(metrics_dir.glob("reviewers_*.json")):
-            cycles_list.append(path.stem.replace("reviewers_", "", 1))
+        cycles_list = [
+            path.stem.removeprefix(prefix)
+            for path in sorted(source_dir.glob(f"{prefix}*.json"))
+        ]
 
     if not cycles_list:
-        console.print("[red]No cycle metrics files found to check[/red]")
+        console.print(f"[red]No cycle data files found in {source_dir}[/red]")
         raise typer.Exit(1)
 
-    keys = set()
     for cycle in cycles_list:
-        cycle_file = metrics_dir / f"reviewers_{cycle}.json"
+        cycle_file = source_dir / f"{prefix}{cycle}.json"
         if not cycle_file.exists():
             console.print(
-                f"[red]Missing metrics file for cycle {cycle}: {cycle_file}[/red]"
+                f"[red]Missing data file for cycle {cycle}: {cycle_file}[/red]"
             )
             raise typer.Exit(1)
 
-        with open(cycle_file, "r", encoding="utf-8") as f:
+        with cycle_file.open(encoding="utf-8") as f:
             data = json.load(f)
-
-        for reviewer in data[:top_n_per_cycle]:
-            name = reviewer.get("name", "")
-            institution = reviewer.get("institution", "")
-            if not name or not institution:
-                continue
-            keys.add(f"{name}|{institution}")
-
-    return keys
+        if metrics_dir is None:
+            data.sort(key=cycle_reviewer_rank_key, reverse=True)
+        yield cycle, data[:top_n_per_cycle]
 
 
 def find_new_reviewers(reviewers: List[Dict], existing_results: Dict) -> List[Dict]:
@@ -791,10 +791,16 @@ def reprocess(
 
 @app.command("reprocess-top")
 def reprocess_top(
-    metrics_dir: Path = typer.Option(
-        Path("data/metrics"),
+    data_dir: Path = typer.Option(
+        Path("data/raw"),
+        "--data-dir",
+        "-d",
+        help="Directory containing raw cycle JSON files",
+    ),
+    metrics_dir: Optional[Path] = typer.Option(
+        None,
         "--metrics-dir",
-        help="Directory containing reviewer metrics JSON files",
+        help="Use pre-ranked JSON files with original ARR affiliations",
     ),
     top_n_per_cycle: int = typer.Option(
         100,
@@ -830,7 +836,14 @@ def reprocess_top(
     if not results:
         raise typer.Exit(1)
 
-    target_keys = load_top_reviewer_keys(metrics_dir, top_n_per_cycle, cycles)
+    target_keys = {
+        key
+        for _, reviewers in load_top_cycle_reviewers(
+            data_dir, metrics_dir, top_n_per_cycle, cycles
+        )
+        for reviewer in reviewers
+        if (key := _reviewer_key(reviewer))
+    }
     if not target_keys:
         console.print("[red]No target reviewers found to reprocess[/red]")
         raise typer.Exit(1)
@@ -923,10 +936,10 @@ def check(
         "-d",
         help="Directory containing reviewer JSON files",
     ),
-    metrics_dir: Path = typer.Option(
-        Path("data/metrics"),
+    metrics_dir: Optional[Path] = typer.Option(
+        None,
         "--metrics-dir",
-        help="Directory containing reviewer metrics JSON files",
+        help="Use pre-ranked JSON files with original ARR affiliations for the top N check",
     ),
     results_file: Path = typer.Option(
         Path("data/openreview_profile_mapping.json"),
@@ -937,7 +950,7 @@ def check(
     top_n_per_cycle: int = typer.Option(
         0,
         "--top-n-per-cycle",
-        help="Only check the top N reviewers per cycle from metrics files",
+        help="Only check the top N reviewers per cycle",
     ),
     cycles: Optional[str] = typer.Option(
         None,
@@ -971,51 +984,20 @@ def check(
 
     mapped_keys = get_mapped_keys_for_links(results)
 
-    missing = []
     if top_n_per_cycle > 0:
-        if not metrics_dir.exists():
-            console.print(
-                f"[red]Error: Metrics directory {metrics_dir} does not exist[/red]"
-            )
-            raise typer.Exit(1)
-
         total_checked = 0
         any_missing = False
 
-        cycles_list = []
-        if cycles:
-            cycles_list = [c.strip() for c in cycles.split(",") if c.strip()]
-        else:
-            for path in sorted(metrics_dir.glob("reviewers_*.json")):
-                cycles_list.append(path.stem.replace("reviewers_", "", 1))
-
-        if not cycles_list:
-            console.print("[red]No cycle metrics files found to check[/red]")
-            raise typer.Exit(1)
-
-        for cycle in cycles_list:
-            cycle_file = metrics_dir / f"reviewers_{cycle}.json"
-            if not cycle_file.exists():
-                console.print(
-                    f"[red]Missing metrics file for cycle {cycle}: {cycle_file}[/red]"
-                )
-                raise typer.Exit(1)
-
-            with open(cycle_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-
-            top_data = data[:top_n_per_cycle]
+        for cycle, top_data in load_top_cycle_reviewers(
+            data_dir, metrics_dir, top_n_per_cycle, cycles
+        ):
             total_checked += len(top_data)
 
-            cycle_missing = []
-            for reviewer in top_data:
-                name = reviewer.get("name", "")
-                institution = reviewer.get("institution", "")
-                if not name or not institution:
-                    continue
-                key = f"{name}|{institution}"
-                if key not in mapped_keys:
-                    cycle_missing.append((name, institution))
+            cycle_missing = [
+                (reviewer["name"], reviewer["institution"])
+                for reviewer in top_data
+                if (key := _reviewer_key(reviewer)) and key not in mapped_keys
+            ]
 
             console.print(
                 f"[blue]{cycle}:[/blue] Checked {len(top_data)} | "
@@ -1034,9 +1016,8 @@ def check(
 
         if fail_on_missing and any_missing:
             raise typer.Exit(1)
-        if fail_on_missing and not any_missing and total_checked > 0:
-            return
     else:
+        missing = []
         reviewers = load_reviewer_data(data_dir)
         for reviewer in reviewers:
             name = reviewer.get("name", "")

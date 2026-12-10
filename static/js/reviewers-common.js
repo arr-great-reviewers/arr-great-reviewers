@@ -18,7 +18,6 @@ class ReviewerPageManager {
     };
     
     this.reviewerIdMap = {};
-    this.reviewerDatabase = {};
   }
 
   /**
@@ -48,7 +47,7 @@ class ReviewerPageManager {
   async loadAllCyclesData(loadCharts = true) {
     const [reviewerData, reviewerDatabase] = await Promise.all([
       fetch('/data/metrics/top_people_absolute.json').then(r => r.json()),
-      fetch('/data/reviewers_database.json').then(r => r.json()).catch(() => ({}))
+      loadReviewerDatabase().catch(() => ({}))
     ]);
 
     this.setupReviewerDatabase(reviewerDatabase);
@@ -56,7 +55,7 @@ class ReviewerPageManager {
     
     if (loadCharts) {
       this.createRecognitionChart(reviewerData, 'rev_abs');
-      this.createPercentageChart();
+      this.createPercentageChartFromData(reviewerData, 'rev_pct');
     }
   }
 
@@ -66,7 +65,7 @@ class ReviewerPageManager {
   async loadCycleData(cycle, loadCharts = true) {
     const [sortedData, reviewerDatabase] = await Promise.all([
       fetch(`/data/metrics/reviewers_${cycle}.json`).then(r => r.json()),
-      fetch('/data/reviewers_database.json').then(r => r.json()).catch(() => ({}))
+      loadReviewerDatabase().catch(() => ({}))
     ]);
 
     this.setupReviewerDatabase(reviewerDatabase);
@@ -82,9 +81,6 @@ class ReviewerPageManager {
    * Sets up the reviewer database and ID mapping
    */
   setupReviewerDatabase(reviewerDatabase) {
-    this.reviewerDatabase = reviewerDatabase;
-    window.reviewerDatabase = reviewerDatabase; // Make globally available
-    
     // Build ID mapping for URL generation: current name|institution plus every
     // name|institution pair the reviewer appeared under in earlier cycles
     Object.values(reviewerDatabase).forEach(reviewer => {
@@ -176,21 +172,6 @@ class ReviewerPageManager {
     if (url) {
       window.location.href = url;
     }
-  }
-
-  /**
-   * Creates percentage chart from all-cycles data
-   */
-  createPercentageChart() {
-    fetch('/data/metrics/top_people_absolute.json')
-      .then(r => r.json())
-      .then(data => {
-        this.createPercentageChartFromData(data, 'rev_pct');
-      })
-      .catch(err => {
-        console.error('Error loading percentage data:', err);
-        this.handleChartError('rev_pct', 'Unable to load percentage data');
-      });
   }
 
   /**

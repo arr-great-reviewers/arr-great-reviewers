@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "chart_page.html" %}
 
 {% block title %}ARR Great Reviewers - They Actually Did Read the Paper{% endblock %}
 
@@ -46,24 +46,21 @@
     </button>
   </div>
   <div id="profile-search-results" class="profile-search-results"></div>
-  {% if recognized_reviewer_count %}
-  <p class="hero-note">
-    <b>{{ "{:,}".format(recognized_reviewer_count) }} reviewers</b> have had a review flagged as great by an Area Chair.
-    Very few of them were likely ever told.
-  </p>
-  {% endif %}
 </div>
 
+{% set snapshots = metrics.get('monthly_snapshots', []) %}
+{% set total_recognized = snapshots|sum(attribute='recognized') %}
+{% set total_reviewed = snapshots|sum(attribute='reviewed') %}
 <div class="stats-grid animate-fade-in">
   <div class="stat-card">
-    <h3>Rewarded Reviews</h3>
-    <div class="value" id="total-reviews">-</div>
-    <div class="change">Across all review cycles</div>
+    <h3>Great Reviews</h3>
+    <div class="value" id="total-reviews">{{ "{:,}".format(total_recognized) }}</div>
+    <div class="change">Across the listed cycles</div>
   </div>
   <div class="stat-card">
-    <h3>Total Reviewers</h3>
-    <div class="value" id="total-reviewers">-</div>
-    <div class="change">Recognized across all cycles</div>
+    <h3>Reviewer Profiles</h3>
+    <div class="value" id="total-reviewers">{{ "{:,}".format(recognized_reviewer_count) }}</div>
+    <div class="change">Matched to OpenReview</div>
   </div>
   <div class="stat-card">
     <h3>ARR Cycles</h3>
@@ -72,8 +69,8 @@
   </div>
   <div class="stat-card">
     <h3>Recognition Rate</h3>
-    <div class="value" id="recognition-rate">-</div>
-    <div class="change">Macro average across great reviewers</div>
+    <div class="value" id="recognition-rate">{{ "%.1f%%"|format(total_recognized * 100 / total_reviewed) if total_reviewed else "-" }}</div>
+    <div class="change">Among reviews in the dataset</div>
   </div>
 </div>
 

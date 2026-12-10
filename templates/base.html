@@ -55,8 +55,8 @@
       document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     })();
   </script>
-  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
   <link rel="stylesheet" href="/assets/css/main.css?v={{ asset_version }}">
+  {% block head_scripts %}{% endblock %}
 </head>
 <body>
 <header>

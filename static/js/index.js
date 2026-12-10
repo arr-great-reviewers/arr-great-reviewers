@@ -3,10 +3,6 @@
  * Handles homepage-specific functionality including profile search and data visualization
  */
 
-// Profile search functionality
-let profileDatabase = null;
-let profileSearchTimeout = null;
-
 // Initialize when DOM is loaded
 document.addEventListener('DOMContentLoaded', function() {
   initializeProfileSearch();
@@ -23,32 +19,18 @@ function initializeProfileSearch() {
 
   if (!profileSearchInput) return;
 
-  // Load reviewer database for profile search (reuse global if available)
-  if (!reviewerDatabase) {
-    fetch('/data/reviewers_database.json')
-      .then(r => r.json())
-      .then(data => {
-        profileDatabase = data;
-      })
-      .catch(err => console.error('Failed to load reviewer database for profile search:', err));
-  } else {
-    profileDatabase = reviewerDatabase;
-  }
-
-  // Profile search function
-  function searchProfiles(query) {
-    if (!profileDatabase || !query.trim()) {
+  const search = bindReviewerSearch(profileSearchInput, (database, query) => {
+    if (!database || !query) {
       profileSearchResults.innerHTML = '';
       profileSearchResults.classList.remove('active');
       return;
     }
 
-    const searchTerm = query.toLowerCase();
     const results = [];
 
     // Search through reviewer database
-    for (const [openreviewId, reviewer] of Object.entries(profileDatabase)) {
-      if (reviewer.name.toLowerCase().includes(searchTerm)) {
+    for (const [openreviewId, reviewer] of Object.entries(database)) {
+      if (reviewer.name.toLowerCase().includes(query)) {
         results.push({
           id: openreviewId,
           name: reviewer.name,
@@ -89,41 +71,14 @@ function initializeProfileSearch() {
       }).join('');
       profileSearchResults.classList.add('active');
     }
-  }
-
-  // Handle search input
-  profileSearchInput.addEventListener('input', function(e) {
-    clearTimeout(profileSearchTimeout);
-    profileSearchTimeout = setTimeout(() => {
-      searchProfiles(e.target.value);
-    }, 300);
+    return profileSearchResults.querySelector('.profile-search-result');
   });
 
   profileSearchInput.addEventListener('focus', function() {
-    if (this.value.trim()) {
-      searchProfiles(this.value);
-    }
+    if (this.value.trim()) search();
   });
 
-  // Handle enter key
-  profileSearchInput.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-      const firstResult = profileSearchResults.querySelector('.profile-search-result');
-      if (firstResult) {
-        window.location.href = firstResult.href;
-      }
-    }
-  });
-
-  // Handle search button click
-  if (profileSearchButton) {
-    profileSearchButton.addEventListener('click', function() {
-      const firstResult = profileSearchResults.querySelector('.profile-search-result');
-      if (firstResult) {
-        window.location.href = firstResult.href;
-      }
-    });
-  }
+  profileSearchButton?.addEventListener('click', () => search(true));
 
   // Close results when clicking outside
   document.addEventListener('click', function(e) {
@@ -172,18 +127,6 @@ function loadIndexData() {
         };
         Plotly.react('snapshot', traces, layout, { responsive: true, displayModeBar: false });
       });
-      
-      // Update stats
-      if (data.length > 0) {
-        // Calculate average recognition rate across all cycles
-        const totalRecognized = data.reduce((sum, cycle) => sum + cycle.recognized, 0);
-        const totalReviewed = data.reduce((sum, cycle) => sum + cycle.reviewed, 0);
-        const avgRecognitionRate = totalReviewed > 0 ? (totalRecognized / totalReviewed) * 100 : 0;
-        const recognitionRateElement = document.getElementById('recognition-rate');
-        if (recognitionRateElement) {
-          recognitionRateElement.textContent = avgRecognitionRate.toFixed(1) + '%';
-        }
-      }
     })
     .catch(err => {
       console.error('Error loading data:', err);
@@ -199,26 +142,10 @@ function loadIndexData() {
   const latestCycle = latestCycleSection ? latestCycleSection.dataset.cycle : null;
   Promise.all([
     fetch('/data/metrics/top_people_absolute.json').then(r => r.json()),
-    fetch('/data/reviewers_database.json').then(r => r.json()),
+    loadReviewerDatabase(),
     latestCycle ? fetch(`/data/metrics/reviewers_${latestCycle}.json`).then(r => r.json()) : Promise.resolve([])
   ])
     .then(([reviewers, reviewerDatabase, latestCycleReviewers]) => {
-      // Make reviewer database globally available for card clicks
-      window.reviewerDatabase = reviewerDatabase;
-      
-      // Update total unique reviewers across all cycles
-      const totalReviewersElement = document.getElementById('total-reviewers');
-      if (totalReviewersElement) {
-        totalReviewersElement.textContent = reviewers.length.toLocaleString();
-      }
-      
-      // Update total reviews (estimate based on recognized reviews)
-      const totalReviews = reviewers.reduce((sum, r) => sum + (r.recognized || 0), 0);
-      const totalReviewsElement = document.getElementById('total-reviews');
-      if (totalReviewsElement) {
-        totalReviewsElement.textContent = totalReviews.toLocaleString();
-      }
-      
       // Function to find reviewer profile URL
       function getReviewerProfileUrl(name, institution) {
         // Search through the reviewer database to find matching reviewer

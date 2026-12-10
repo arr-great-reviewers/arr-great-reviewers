@@ -3,8 +3,7 @@
  * Handles site-wide functionality including navigation, search, and enhanced tables
  */
 
-// Global variables
-let reviewerDatabase = null;
+let reviewerDatabaseRequest;
 
 const CYCLE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -257,7 +256,7 @@ document.addEventListener('DOMContentLoaded', function() {
   initializeNavSearch();
   initializeThemeToggle();
   initializeAnimations();
-  loadReviewerDatabase();
+  loadReviewerDatabase().catch(err => console.error('Failed to load reviewer database:', err));
 });
 
 /**
@@ -317,9 +316,8 @@ function initializeNavSearch() {
   const navSearchDropdown = document.querySelector('.nav-search-dropdown');
   const navSearchInput = document.querySelector('.nav-search-input');
   const navSearchResults = document.querySelector('.nav-search-results');
-  let searchTimeout = null;
 
-  if (!navSearchToggle || !navSearchDropdown) return;
+  if (!navSearchToggle || !navSearchDropdown || !navSearchInput || !navSearchResults) return;
 
   // Toggle search dropdown
   navSearchToggle.addEventListener('click', function(e) {
@@ -365,25 +363,10 @@ function initializeNavSearch() {
     });
   }
 
-  // Handle search input
-  if (navSearchInput) {
-    navSearchInput.addEventListener('input', function(e) {
-      clearTimeout(searchTimeout);
-      searchTimeout = setTimeout(() => {
-        searchReviewers(e.target.value, navSearchResults);
-      }, 300);
-    });
-
-    // Handle enter key
-    navSearchInput.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        const firstResult = navSearchResults.querySelector('.nav-search-result');
-        if (firstResult) {
-          window.location.href = firstResult.href;
-        }
-      }
-    });
-  }
+  bindReviewerSearch(navSearchInput, (database, query) => {
+    searchReviewers(database, query, navSearchResults);
+    return navSearchResults.querySelector('.nav-search-result');
+  });
 }
 
 /**
@@ -452,35 +435,68 @@ function initializeAnimations() {
 }
 
 /**
- * Load reviewer database for search functionality
+ * Share a single request for search, profile links, and rankings.
  */
 function loadReviewerDatabase() {
-  fetch('/data/reviewers_database.json')
-    .then(r => r.json())
-    .then(data => {
-      reviewerDatabase = data;
-    })
-    .catch(err => console.error('Failed to load reviewer database:', err));
+  if (!reviewerDatabaseRequest) {
+    reviewerDatabaseRequest = fetch('/data/reviewers_database.json')
+      .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      });
+  }
+  return reviewerDatabaseRequest;
+}
+
+/**
+ * Debounce suggestions and use the current input when the visitor submits.
+ */
+function bindReviewerSearch(input, renderResults) {
+  let searchTimeout;
+
+  async function search(openFirst = false) {
+    clearTimeout(searchTimeout);
+    const query = input.value.trim().toLowerCase();
+    const database = query ? await loadReviewerDatabase().catch(() => null) : null;
+    if (query !== input.value.trim().toLowerCase()) return;
+
+    const firstResult = renderResults(database, query);
+    if (openFirst && firstResult) {
+      window.location.href = firstResult.href;
+    }
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(search, 300);
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      search(true);
+    }
+  });
+  return search;
 }
 
 /**
  * Search functionality for reviewers
- * @param {string} query - Search query
+ * @param {Object|null} database - Reviewer database
+ * @param {string} query - Normalized search query
  * @param {HTMLElement} resultsContainer - Container to display results
  */
-function searchReviewers(query, resultsContainer) {
-  if (!reviewerDatabase || !query.trim()) {
+function searchReviewers(database, query, resultsContainer) {
+  if (!database || !query) {
     resultsContainer.innerHTML = '';
     return;
   }
 
-  const searchTerm = query.toLowerCase();
   const results = [];
 
   // Search through reviewer database
-  for (const [openreviewId, reviewer] of Object.entries(reviewerDatabase)) {
-    if (reviewer.name.toLowerCase().includes(searchTerm) || 
-        (reviewer.institution && reviewer.institution.toLowerCase().includes(searchTerm))) {
+  for (const [openreviewId, reviewer] of Object.entries(database)) {
+    if (reviewer.name.toLowerCase().includes(query) ||
+        (reviewer.institution && reviewer.institution.toLowerCase().includes(query))) {
       results.push({
         id: openreviewId,
         name: reviewer.name,
@@ -545,12 +561,7 @@ function makeEnhancedTable(tableId, config = {}) {
   
   // Detect table type and create appropriate column toggles
   const headers = Array.from(table.querySelectorAll('thead th'));
-  const headerTexts = headers.map(h => h.textContent.toLowerCase());
-  
-  // Institution table: first column after rank should be "Institution" (not reviewer name)
-  // For reviewer tables, we should see "reviewer" in headers, and Institution should NOT be the second column
-  const hasReviewerHeaders = headerTexts.some(h => h.includes('reviewer'));
-  const isInstitutionTable = !hasReviewerHeaders && headerTexts[1] && headerTexts[1].includes('institution');
+  const isInstitutionTable = headers[1]?.textContent.trim() === 'Institution';
   
   
   let columnToggles = '';
@@ -631,16 +642,17 @@ function makeEnhancedTable(tableId, config = {}) {
   function extractTableData() {
     const rows = Array.from(table.querySelectorAll('tbody tr'));
     tableData = rows.map(row => {
-      const cells = Array.from(row.cells);
+      const cells = Array.from(row.cells, cell => cell.textContent.trim());
       return {
         element: row,
-        rank: cells[0]?.textContent?.trim() || '',
-        name: cells[1]?.textContent?.trim() || '',
-        institution: cells[2]?.textContent?.trim() || '',
-        metric1: cells[3]?.textContent?.trim() || '',
-        metric2: cells[4]?.textContent?.trim() || '',
-        metric3: cells[5]?.textContent?.trim() || '',
-        searchText: cells.map(cell => cell.textContent?.trim() || '').join(' ').toLowerCase()
+        rank: cells[0] || '',
+        name: cells[1] || '',
+        institution: cells[isInstitutionTable ? 1 : 2] || '',
+        reviewerCount: isInstitutionTable ? cells[2] || '' : '',
+        totalReviews: cells[3] || '',
+        recognizedReviews: cells[4] || '',
+        recognitionRate: cells[5] || '',
+        searchText: cells.join(' ').toLowerCase()
       };
     });
     filteredData = [...tableData];
@@ -683,59 +695,15 @@ function makeEnhancedTable(tableId, config = {}) {
     }
     
     filteredData.forEach((item, index) => {
-      const rankClass = index === 0 ? 'rank-1' : index === 1 ? 'rank-2' : index === 2 ? 'rank-3' : '';
-      const recognitionRate = item.metric3.includes('%') ? parseFloat(item.metric3.replace('%', '')) || 0 : 0;
-      
-      // Adapt card content based on table type
-      let title, subtitle, metrics;
-      if (isInstitutionTable) {
-        title = item.institution;
-        subtitle = `${item.metric1} reviewers recognized`;
-        metrics = `
-          <div class="card-metric">
-            <span class="card-metric-label">Total Reviewers</span>
-            <span class="card-metric-value">${item.metric1}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Total Reviews</span>
-            <span class="card-metric-value">${item.metric2}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Recognized Reviews</span>
-            <span class="card-metric-value">${item.metric3}</span>
-          </div>
-        `;
-      } else {
-        title = item.name;
-        subtitle = item.institution;
-        metrics = `
-          <div class="card-metric">
-            <span class="card-metric-label">Total Reviews</span>
-            <span class="card-metric-value">${item.metric1}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Recognized</span>
-            <span class="card-metric-value">${item.metric2}</span>
-          </div>
-          <div class="card-metric">
-            <span class="card-metric-label">Recognition Rate</span>
-            <div>
-              <span class="card-metric-value">${item.metric3}</span>
-              <div class="card-metric-bar">
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: ${recognitionRate}%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
-      }
+      const rankClass = ['1', '2', '3'].includes(item.rank) ? `rank-${item.rank}` : '';
+      const recognitionRate = parseFloat(item.recognitionRate) || 0;
+      const subtitle = isInstitutionTable ? `${item.reviewerCount} reviewers recognized` : item.institution;
       
       const cardHtml = `
         <div class="data-card" style="animation-delay: ${Math.min(index * 0.05, 0.5)}s" data-index="${index}">
           <div class="card-header">
             <div>
-              <h3 class="card-title">${title}</h3>
+              <h3 class="card-title">${item.name}</h3>
               <p class="card-subtitle">${subtitle}</p>
             </div>
             <div class="card-rank">
@@ -743,33 +711,39 @@ function makeEnhancedTable(tableId, config = {}) {
             </div>
           </div>
           <div class="card-content">
-            ${metrics}
+            <div class="card-metric">
+              <span class="card-metric-label">Total Reviews</span>
+              <span class="card-metric-value">${item.totalReviews}</span>
+            </div>
+            <div class="card-metric">
+              <span class="card-metric-label">Recognized</span>
+              <span class="card-metric-value">${item.recognizedReviews}</span>
+            </div>
+            <div class="card-metric">
+              <span class="card-metric-label">Recognition Rate</span>
+              <div>
+                <span class="card-metric-value">${item.recognitionRate}</span>
+                <div class="card-metric-bar">
+                  <div class="progress-bar">
+                    <div class="progress-fill" style="width: ${recognitionRate}%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       `;
       cardsContainer.insertAdjacentHTML('beforeend', cardHtml);
+      const profileLink = item.element.cells[1]?.querySelector('a');
+      if (profileLink) {
+        cardsContainer.lastElementChild.querySelector('.card-title').replaceChildren(profileLink.cloneNode(true));
+      }
     });
     
     // Add swipe support to cards
     addSwipeSupport();
   }
   
-  // Function to find reviewer profile URL
-  function getReviewerProfileUrl(name, institution) {
-    // Check if reviewer database is available globally
-    if (typeof window.reviewerDatabase !== 'undefined') {
-      const key = `${name}|${institution}`;
-      for (const [openreviewId, reviewerData] of Object.entries(window.reviewerDatabase)) {
-        if ((reviewerData.name === name && reviewerData.institution === institution) ||
-            (reviewerData.source_keys || []).includes(key)) {
-          const urlSafeId = openreviewId.replace('~', '').replace(/[\/\\]/g, '-');
-          return `/reviewer/${urlSafeId}/`;
-        }
-      }
-    }
-    return null;
-  }
-
   // Add swipe support for mobile card interactions
   function addSwipeSupport() {
     const cards = cardsContainer.querySelectorAll('.data-card');
@@ -841,28 +815,20 @@ function makeEnhancedTable(tableId, config = {}) {
         isDragging = false;
       }, { passive: true });
       
-      // Add click functionality for navigation to reviewer profiles
-      card.addEventListener('click', (e) => {
-        if (!isDragging) {
-          const index = parseInt(card.dataset.index);
-          const item = filteredData[index];
-          
-          // Only navigate for reviewer cards (not institution cards)
-          if (!isInstitutionTable && item.name && item.institution) {
-            // Try to find profile URL
-            const profileUrl = getReviewerProfileUrl(item.name, item.institution);
-            if (profileUrl) {
-              window.location.href = profileUrl;
-              return;
-            }
-          }
-          
-          // Fallback: Add a subtle pulse effect if no navigation
-          card.style.transform = 'scale(0.98)';
-          setTimeout(() => {
-            card.style.transform = '';
-          }, 150);
+      card.addEventListener('click', event => {
+        if (isDragging || event.target.closest('a')) return;
+
+        const profileLink = card.querySelector('.card-title a');
+        if (!isInstitutionTable && profileLink) {
+          window.location.href = profileLink.href;
+          return;
         }
+
+        // Brief feedback when tapping a card without navigating.
+        card.style.transform = 'scale(0.98)';
+        setTimeout(() => {
+          card.style.transform = '';
+        }, 150);
       });
     });
   }
@@ -895,16 +861,16 @@ function makeEnhancedTable(tableId, config = {}) {
         '<h3 style="margin: 0 0 1rem 0; color: var(--primary-ink);">🏛️ Institution Details</h3>' +
         '<p><strong>Institution:</strong> ' + item.institution + '</p>' +
         '<p><strong>Rank:</strong> #' + item.rank + '</p>' +
-        '<p><strong>Total Reviewers:</strong> ' + item.metric1 + '</p>' +
-        '<p><strong>Total Reviews:</strong> ' + item.metric2 + '</p>' +
-        '<p><strong>Recognized Reviews:</strong> ' + item.metric3 + '</p>';
+        '<p><strong>Total Reviewers:</strong> ' + item.reviewerCount + '</p>' +
+        '<p><strong>Total Reviews:</strong> ' + item.totalReviews + '</p>' +
+        '<p><strong>Recognized Reviews:</strong> ' + item.recognizedReviews + '</p>';
     } else {
       detailContent = 
         '<h3 style="margin: 0 0 1rem 0; color: var(--primary-ink);">👤 Reviewer Details</h3>' +
         '<p><strong>Name:</strong> ' + item.name + '</p>' +
         '<p><strong>Institution:</strong> ' + item.institution + '</p>' +
         '<p><strong>Rank:</strong> #' + item.rank + '</p>' +
-        '<p><strong>Performance:</strong> ' + item.metric3 + ' recognition rate</p>';
+        '<p><strong>Performance:</strong> ' + item.recognitionRate + ' recognition rate</p>';
     }
     
     tooltip.innerHTML = detailContent +

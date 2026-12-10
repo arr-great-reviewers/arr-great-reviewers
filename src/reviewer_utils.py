@@ -147,7 +147,7 @@ def load_manual_mappings() -> Dict[str, str]:
 @lru_cache(maxsize=1)
 def load_institution_overrides() -> Dict[str, str]:
     """
-    Load display-institution overrides keyed by OpenReview profile ID.
+    Load display-institution overrides for reviewers with visible affiliations.
 
     Returns:
         Dictionary mapping OpenReview profile ID to the institution to display
@@ -160,7 +160,12 @@ def load_institution_overrides() -> Dict[str, str]:
     with open(manual_file, "rb") as f:
         data = tomllib.load(f)
 
-    return data.get("institution_overrides", {})
+    hidden = load_hidden_affiliations()
+    return {
+        profile_id: institution
+        for profile_id, institution in data.get("institution_overrides", {}).items()
+        if profile_id not in hidden
+    }
 
 
 def load_reviewer_mappings() -> Dict[str, Dict]:
@@ -615,6 +620,17 @@ def calculate_achievements(reviewer_db: Dict[str, Dict]) -> Dict[str, Dict]:
     return reviewer_db
 
 
+def cycle_reviewer_rank_key(reviewer: dict) -> tuple[int, float, int, str]:
+    """Ranking criteria shared by cycle tables and OpenReview mapping tools."""
+    reviewed = int(reviewer.get("reviewed", 0))
+    return (
+        int(reviewer.get("recognized", 0)),
+        float(reviewer.get("percentage", 0.0)) / 100 if reviewed > 0 else 0,
+        reviewed,
+        reviewer.get("name", "").lower(),
+    )
+
+
 def process_and_rank_cycle_data(raw_data: list) -> list:
     """
     Process and rank reviewer data using consistent sorting criteria.
@@ -634,18 +650,7 @@ def process_and_rank_cycle_data(raw_data: list) -> list:
         }
         processed_data.append(processed_reviewer)
 
-    # Sort by recognition count with consistent tie-breaking
-    processed_data.sort(
-        key=lambda x: (
-            x["recognized"],  # Primary: recognition count
-            x["percentage"] / 100
-            if x["reviewed"] > 0
-            else 0,  # Secondary: recognition rate
-            x["reviewed"],  # Tertiary: total reviews
-            x["name"].lower(),  # Quaternary: alphabetical
-        ),
-        reverse=True,
-    )
+    processed_data.sort(key=cycle_reviewer_rank_key, reverse=True)
 
     return processed_data
 
