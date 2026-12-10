@@ -1,5 +1,7 @@
 import json
+from contextlib import chdir
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -11,7 +13,8 @@ from src.map_openreview_profiles import app
 class TopReviewerMappingTest(TestCase):
     def setUp(self):
         self.runner = CliRunner()
-        self.enterContext(self.runner.isolated_filesystem())
+        workdir = self.enterContext(TemporaryDirectory())
+        self.enterContext(chdir(workdir))
         self.key = "Zoe Reviewer|Example University, Example University"
         self.top_row = {
             "name": "Zoe Reviewer",
