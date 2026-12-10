@@ -32,6 +32,7 @@ import shutil
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 from typing import Any, Dict, Tuple
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -93,14 +94,18 @@ def _configure(env: Environment) -> Environment:
     return env
 
 
-def render(template: str, context: dict, out: Path) -> None:
-    env = _configure(
+@cache
+def _template_environment() -> Environment:
+    return _configure(
         Environment(
             loader=FileSystemLoader(str(TEMPLATES)),
             autoescape=select_autoescape(["html", "xml"]),
         )
     )
-    tmpl = env.get_template(template)
+
+
+def render(template: str, context: dict, out: Path) -> None:
+    tmpl = _template_environment().get_template(template)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(tmpl.render(**context), encoding="utf-8")
 
@@ -110,16 +115,7 @@ def render_template_parallel(task_data: Tuple[str, Dict[str, Any], Path]) -> boo
     template_name, context, output_path = task_data
 
     try:
-        # Each process gets its own Jinja2 environment
-        env = _configure(
-            Environment(
-                loader=FileSystemLoader(str(TEMPLATES)),
-                autoescape=select_autoescape(["html", "xml"]),
-                cache_size=500,
-            )
-        )
-
-        template = env.get_template(template_name)
+        template = _template_environment().get_template(template_name)
         content = template.render(**context)
 
         # Ensure directory exists (thread-safe with exist_ok=True)
