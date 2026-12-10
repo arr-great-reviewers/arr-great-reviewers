@@ -376,6 +376,7 @@ def build_site(
                     k
                     for k, v in entries.items()
                     if hidden & set(v.get("openreview_profiles", []))
+                    or get_reviewer_openreview_id(*k.split("|", 1), mapping) in hidden
                 ]:
                     entry = entries.pop(key)
                     entry["institution"] = HIDDEN_AFFILIATION
