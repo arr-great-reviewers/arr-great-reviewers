@@ -194,6 +194,11 @@ def generate_pages_parallel(
         f"Generated {successful}/{len(tasks)} {page_type} pages in {elapsed:.1f}s ({rate:.1f} pages/sec)"
     )
 
+    if successful != len(tasks):
+        raise RuntimeError(
+            f"{page_type.capitalize()} page rendering failed ({successful}/{len(tasks)} succeeded)"
+        )
+
     return successful
 
 
