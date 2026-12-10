@@ -147,7 +147,7 @@ def load_manual_mappings() -> Dict[str, str]:
 @lru_cache(maxsize=1)
 def load_institution_overrides() -> Dict[str, str]:
     """
-    Load display-institution overrides keyed by OpenReview profile ID.
+    Load display-institution overrides for reviewers with visible affiliations.
 
     Returns:
         Dictionary mapping OpenReview profile ID to the institution to display
@@ -160,7 +160,12 @@ def load_institution_overrides() -> Dict[str, str]:
     with open(manual_file, "rb") as f:
         data = tomllib.load(f)
 
-    return data.get("institution_overrides", {})
+    hidden = load_hidden_affiliations()
+    return {
+        profile_id: institution
+        for profile_id, institution in data.get("institution_overrides", {}).items()
+        if profile_id not in hidden
+    }
 
 
 def load_reviewer_mappings() -> Dict[str, Dict]:
