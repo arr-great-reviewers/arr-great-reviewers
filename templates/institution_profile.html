@@ -103,6 +103,7 @@
     {% if institution.top_reviewers %}
     <div class="top-reviewers-section">
       <h2>Top Reviewers</h2>
+      <p class="top-reviewers-note">Each card counts reviews that ARR attributed to this institution.</p>
       <div class="reviewers-grid" id="reviewers-grid">
         {% for reviewer in institution.top_reviewers[:6] %}
         <div class="reviewer-card reviewer-visible">
@@ -114,7 +115,7 @@
             <h3>{{ reviewer.name }}</h3>
             {% endif %}
             <div class="reviewer-stats">
-              <span class="stat">{{ reviewer.total_recognized }} great reviews</span>
+              <span class="stat">{{ reviewer.total_recognized }} great review{% if reviewer.total_recognized != 1 %}s{% endif %}</span>
               <span class="stat">{{ "%.1f"|format(reviewer.recognition_rate * 100) }}% rate</span>
             </div>
           </div>
@@ -133,7 +134,7 @@
             <h3>{{ reviewer.name }}</h3>
             {% endif %}
             <div class="reviewer-stats">
-              <span class="stat">{{ reviewer.total_recognized }} great reviews</span>
+              <span class="stat">{{ reviewer.total_recognized }} great review{% if reviewer.total_recognized != 1 %}s{% endif %}</span>
               <span class="stat">{{ "%.1f"|format(reviewer.recognition_rate * 100) }}% rate</span>
             </div>
           </div>
@@ -340,6 +341,15 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 1rem;
+}
+
+.top-reviewers-section h2 {
+  margin-bottom: 0.5rem;
+}
+
+.top-reviewers-note {
+  color: var(--text-secondary);
+  margin-bottom: 1.5rem;
 }
 
 .reviewer-card {
