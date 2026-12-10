@@ -40,3 +40,13 @@
 "Universita' di Pisa, University of Pisa" = "University of Pisa"
 "Edinburgh University, University of Edinburgh" = "University of Edinburgh"
 "University of the Chinese Academy of Sciences" = "University of Chinese Academy of Sciences"
+
+# Variants of the same institution or campus
+"University of Illinois at Urbana-Champaign" = "University of Illinois Urbana-Champaign"
+"University of Illinois Urbana-Champaign Champaign" = "University of Illinois Urbana-Champaign"
+"Institute of Automation, Chinese Academy of Science" = "Institute of Automation, Chinese Academy of Sciences"
+"Institute of Automation, Chinese Academy of Science, Chinese Academy of Sciences" = "Institute of Automation, Chinese Academy of Sciences"
+"State University of New York at Stony Brook" = "Stony Brook University"
+"State University of New York, Stony Brook" = "Stony Brook University"
+"University of Texas, Austin" = "University of Texas at Austin"
+"Hong Kong University of Science and Technology (Guang Zhou)" = "Hong Kong University of Science and Technology (Guangzhou)"
