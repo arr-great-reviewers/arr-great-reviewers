@@ -127,18 +127,6 @@ function loadIndexData() {
         };
         Plotly.react('snapshot', traces, layout, { responsive: true, displayModeBar: false });
       });
-      
-      // Update stats
-      if (data.length > 0) {
-        // Calculate average recognition rate across all cycles
-        const totalRecognized = data.reduce((sum, cycle) => sum + cycle.recognized, 0);
-        const totalReviewed = data.reduce((sum, cycle) => sum + cycle.reviewed, 0);
-        const avgRecognitionRate = totalReviewed > 0 ? (totalRecognized / totalReviewed) * 100 : 0;
-        const recognitionRateElement = document.getElementById('recognition-rate');
-        if (recognitionRateElement) {
-          recognitionRateElement.textContent = avgRecognitionRate.toFixed(1) + '%';
-        }
-      }
     })
     .catch(err => {
       console.error('Error loading data:', err);
@@ -158,19 +146,6 @@ function loadIndexData() {
     latestCycle ? fetch(`/data/metrics/reviewers_${latestCycle}.json`).then(r => r.json()) : Promise.resolve([])
   ])
     .then(([reviewers, reviewerDatabase, latestCycleReviewers]) => {
-      // Update total unique reviewers across all cycles
-      const totalReviewersElement = document.getElementById('total-reviewers');
-      if (totalReviewersElement) {
-        totalReviewersElement.textContent = reviewers.length.toLocaleString();
-      }
-      
-      // Update total reviews (estimate based on recognized reviews)
-      const totalReviews = reviewers.reduce((sum, r) => sum + (r.recognized || 0), 0);
-      const totalReviewsElement = document.getElementById('total-reviews');
-      if (totalReviewsElement) {
-        totalReviewsElement.textContent = totalReviews.toLocaleString();
-      }
-      
       // Function to find reviewer profile URL
       function getReviewerProfileUrl(name, institution) {
         // Search through the reviewer database to find matching reviewer
