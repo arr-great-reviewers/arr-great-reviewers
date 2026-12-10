@@ -3,8 +3,7 @@
  * Handles site-wide functionality including navigation, search, and enhanced tables
  */
 
-// Global variables
-let reviewerDatabase = null;
+let reviewerDatabaseRequest;
 
 const CYCLE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -257,7 +256,7 @@ document.addEventListener('DOMContentLoaded', function() {
   initializeNavSearch();
   initializeThemeToggle();
   initializeAnimations();
-  loadReviewerDatabase();
+  loadReviewerDatabase().catch(err => console.error('Failed to load reviewer database:', err));
 });
 
 /**
@@ -317,9 +316,8 @@ function initializeNavSearch() {
   const navSearchDropdown = document.querySelector('.nav-search-dropdown');
   const navSearchInput = document.querySelector('.nav-search-input');
   const navSearchResults = document.querySelector('.nav-search-results');
-  let searchTimeout = null;
 
-  if (!navSearchToggle || !navSearchDropdown) return;
+  if (!navSearchToggle || !navSearchDropdown || !navSearchInput || !navSearchResults) return;
 
   // Toggle search dropdown
   navSearchToggle.addEventListener('click', function(e) {
@@ -365,25 +363,10 @@ function initializeNavSearch() {
     });
   }
 
-  // Handle search input
-  if (navSearchInput) {
-    navSearchInput.addEventListener('input', function(e) {
-      clearTimeout(searchTimeout);
-      searchTimeout = setTimeout(() => {
-        searchReviewers(e.target.value, navSearchResults);
-      }, 300);
-    });
-
-    // Handle enter key
-    navSearchInput.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') {
-        const firstResult = navSearchResults.querySelector('.nav-search-result');
-        if (firstResult) {
-          window.location.href = firstResult.href;
-        }
-      }
-    });
-  }
+  bindReviewerSearch(navSearchInput, (database, query) => {
+    searchReviewers(database, query, navSearchResults);
+    return navSearchResults.querySelector('.nav-search-result');
+  });
 }
 
 /**
@@ -452,35 +435,72 @@ function initializeAnimations() {
 }
 
 /**
- * Load reviewer database for search functionality
+ * Share a single request for search, profile links, and rankings.
  */
 function loadReviewerDatabase() {
-  fetch('/data/reviewers_database.json')
-    .then(r => r.json())
-    .then(data => {
-      reviewerDatabase = data;
-    })
-    .catch(err => console.error('Failed to load reviewer database:', err));
+  if (!reviewerDatabaseRequest) {
+    reviewerDatabaseRequest = fetch('/data/reviewers_database.json')
+      .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then(database => {
+        window.reviewerDatabase = database;
+        return database;
+      });
+  }
+  return reviewerDatabaseRequest;
+}
+
+/**
+ * Debounce suggestions and use the current input when the visitor submits.
+ */
+function bindReviewerSearch(input, renderResults) {
+  let searchTimeout;
+
+  async function search(openFirst = false) {
+    clearTimeout(searchTimeout);
+    const query = input.value.trim().toLowerCase();
+    const database = query ? await loadReviewerDatabase().catch(() => null) : null;
+    if (query !== input.value.trim().toLowerCase()) return;
+
+    const firstResult = renderResults(database, query);
+    if (openFirst && firstResult) {
+      window.location.href = firstResult.href;
+    }
+  }
+
+  input.addEventListener('input', () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(search, 300);
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      search(true);
+    }
+  });
+  return search;
 }
 
 /**
  * Search functionality for reviewers
- * @param {string} query - Search query
+ * @param {Object|null} database - Reviewer database
+ * @param {string} query - Normalized search query
  * @param {HTMLElement} resultsContainer - Container to display results
  */
-function searchReviewers(query, resultsContainer) {
-  if (!reviewerDatabase || !query.trim()) {
+function searchReviewers(database, query, resultsContainer) {
+  if (!database || !query) {
     resultsContainer.innerHTML = '';
     return;
   }
 
-  const searchTerm = query.toLowerCase();
   const results = [];
 
   // Search through reviewer database
-  for (const [openreviewId, reviewer] of Object.entries(reviewerDatabase)) {
-    if (reviewer.name.toLowerCase().includes(searchTerm) || 
-        (reviewer.institution && reviewer.institution.toLowerCase().includes(searchTerm))) {
+  for (const [openreviewId, reviewer] of Object.entries(database)) {
+    if (reviewer.name.toLowerCase().includes(query) ||
+        (reviewer.institution && reviewer.institution.toLowerCase().includes(query))) {
       results.push({
         id: openreviewId,
         name: reviewer.name,

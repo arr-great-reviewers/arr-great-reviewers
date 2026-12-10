@@ -18,7 +18,6 @@ class ReviewerPageManager {
     };
     
     this.reviewerIdMap = {};
-    this.reviewerDatabase = {};
   }
 
   /**
@@ -48,7 +47,7 @@ class ReviewerPageManager {
   async loadAllCyclesData(loadCharts = true) {
     const [reviewerData, reviewerDatabase] = await Promise.all([
       fetch('/data/metrics/top_people_absolute.json').then(r => r.json()),
-      fetch('/data/reviewers_database.json').then(r => r.json()).catch(() => ({}))
+      loadReviewerDatabase().catch(() => ({}))
     ]);
 
     this.setupReviewerDatabase(reviewerDatabase);
@@ -66,7 +65,7 @@ class ReviewerPageManager {
   async loadCycleData(cycle, loadCharts = true) {
     const [sortedData, reviewerDatabase] = await Promise.all([
       fetch(`/data/metrics/reviewers_${cycle}.json`).then(r => r.json()),
-      fetch('/data/reviewers_database.json').then(r => r.json()).catch(() => ({}))
+      loadReviewerDatabase().catch(() => ({}))
     ]);
 
     this.setupReviewerDatabase(reviewerDatabase);
@@ -82,9 +81,6 @@ class ReviewerPageManager {
    * Sets up the reviewer database and ID mapping
    */
   setupReviewerDatabase(reviewerDatabase) {
-    this.reviewerDatabase = reviewerDatabase;
-    window.reviewerDatabase = reviewerDatabase; // Make globally available
-    
     // Build ID mapping for URL generation: current name|institution plus every
     // name|institution pair the reviewer appeared under in earlier cycles
     Object.values(reviewerDatabase).forEach(reviewer => {
