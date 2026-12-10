@@ -8,7 +8,6 @@ dependencies = [
   "requests<3",
   "pandas",
   "numpy",
-  "plotly>=5",
   "jinja2",
   "rich",
   "python-slugify",
