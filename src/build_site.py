@@ -55,8 +55,9 @@ BASE_URL = "https://arrgreatreviewers.org"
 def _asset_version() -> str:
     """Short content hash of the CSS/JS, appended as ?v= so browsers drop stale copies."""
     digest = hashlib.sha256()
-    for path in sorted(Path("static").glob("*/*.[cj]s")):
-        digest.update(path.read_bytes())
+    for path in sorted(Path("static").glob("*/*")):
+        if path.suffix in {".css", ".js"} and path.is_file():
+            digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
 
 
