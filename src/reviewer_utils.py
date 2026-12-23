@@ -87,6 +87,7 @@ def _display_name_by_key() -> Dict[str, str]:
     }
 
 
+@lru_cache(maxsize=None)
 def canonical_institution(name: str) -> str:
     """The single display name for an institution, however ARR's data spells it.
 
