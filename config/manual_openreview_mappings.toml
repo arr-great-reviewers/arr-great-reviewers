@@ -74,6 +74,20 @@
 "Yuhang Wu|Tsinghua University" = "~Yuhang_Wu9"
 "Yuyang Dai|Florida State University" = "~Yuyang_Dai4"
 
+# More 2026/10 reviewers, picked with ORCIDs, homepages and ARR's reviewer
+# qualification rules (https://aclrollingreview.org/qualifications).
+"Chen Chen|NVIDIA" = "~CHEN_CHEN37"
+"Hajime Hotta|UrAI" = "~HAJIME_HOTTA1"
+"Hao Chen|The Chinese University of Hong Kong" = "~Hao_Chen38"
+"Hao Wu|Shanghai Jiaotong University" = "~Hao_Wu83"
+"Hengyang Zhou|nanjing university" = "~Hengyang_Zhou2"
+"Kai Tian|Tsinghua University" = "~Kai_Tian3"
+"Xi Chen|Nanyang Technological University" = "~Xi_Chen79"
+"Yi Yu|New York University" = "~Yi_Yu13"
+"Yiran Wang|University of Sydney, University of Sydney" = "~Yiran_Wang7"
+"Ze Liu|University of Science and Technology of China" = "~Ze_Liu4"
+"Zhonghang Li|University of Hong Kong" = "~Zhonghang_Li1"
+
 # Top-100 reviewers of earlier cycles, picked the same way, plus people whose
 # affiliation ARR misspelled or left out ("nan").
 "Arul Menezes|nan" = "~Arul_Menezes1"
