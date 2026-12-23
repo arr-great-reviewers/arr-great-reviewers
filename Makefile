@@ -45,7 +45,6 @@ map-openreview-check: install
 	$(PY) -m src.map_openreview_profiles check --fail-on-missing
 
 map-openreview-check-top: install
-	$(PY) -m src.reviewer_utils
 	$(PY) -m src.map_openreview_profiles check --top-n-per-cycle 100 --fail-on-missing
 
 map-openreview-reprocess-top: install
