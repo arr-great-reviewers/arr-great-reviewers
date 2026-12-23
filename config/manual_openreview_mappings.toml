@@ -40,6 +40,40 @@
 "Lillian Lee|Department of Computer Science, Cornell University" = "~Lillian_Lee1"
 "Hiroyuki Deguchi|NTT Communications" = "~Hiroyuki_Deguchi1"
 
+# 2026/10 reviewers with several candidate profiles. Picked because the candidates
+# are duplicate profiles of one person, or only one of them fits by current
+# affiliation and ACL-venue papers.
+"Chanyoung Park|Korea Advanced Institute of Science & Technology" = "~Chanyoung_Park1"
+"Dailing Zhang|Institute of automation, Chinese academy of science, Chinese Academy of Sciences" = "~Dailing_Zhang2"
+"Duc Anh Nguyen|Hanoi University of Science and Technology" = "~Duc_Anh_Nguyen4"
+"Fan Yang|Fujitsu" = "~Fan_Yang10"
+"Hao Li|Washington University, Saint Louis" = "~Hao_Li21"
+"Jiajun Liu|Southeast University" = "~Jiajun_Liu3"
+"Jungwoo Park|Korea University" = "~Jungwoo_Park1"
+"Kuo Yang|Northeastern University" = "~Kuo_Yang6"
+"Li Li|Southwest University" = "~Li_Li29"
+"Lili Pan|University of Electronic Science and Technology of China" = "~Lili_Pan2"
+"Qiming Zhu|The Chinese University of Hong Kong Shenzhen" = "~Qiming_Zhu1"
+"Sekh Mainul Islam|Copenhagen University" = "~SK_Mainul_Islam2"
+"Shan Yu|Institute of automation, Chinese academy of science, Chinese Academy of Sciences" = "~Shan_Yu1"
+"Shanshan Wang|University of Macau" = "~Shanshan_Wang5"
+"Stefano Menini|Fondazione Bruno Kessler" = "~Stefano_Menini2"
+"Sulaiman Vesal|Microsoft" = "~Sulaiman_Vesal2"
+"Tianwei Zhang|Nanyang Technological University" = "~Tianwei_Zhang1"
+"Tong Yang|Peking University" = "~Tong_Yang6"
+"Tung Le|Ho Chi Minh city University of Science, Vietnam National University" = "~Tung_Le_Thanh1"
+"Wen Shen|Tongji University" = "~Wen_Shen3"
+"Xiaoping Zhou|Beijing University of Civil Engineering and Architecture" = "~Xiaoping_Zhou3"
+"Xintong Song|Harbin Institute of Technology" = "~Xintong_Song2"
+"Xinyue Liu|Dalian University of Technology" = "~Xinyue_Liu4"
+"Yang Liu|Beijing Institute for General Artificial Intelligence" = "~Yang_Liu175"
+"Yifan Yang|Shanghai Jiaotong University" = "~Yifan_Yang9"
+"Yifeng He|University of California, Davis" = "~Yifeng_He1"
+"Ying Liu|Tsinghua University, Tsinghua University" = "~Ying_Liu21"
+"Yue Wang|Peking University" = "~Yue_Wang38"
+"Yuhang Wu|Tsinghua University" = "~Yuhang_Wu9"
+"Yuyang Dai|Florida State University" = "~Yuyang_Dai4"
+
 # Institution shown for a reviewer on their profile, the leaderboards and search,
 # instead of the affiliation from their most recent ARR cycle. Per-cycle rows and
 # institution rankings keep the affiliation ARR reported for each cycle.
