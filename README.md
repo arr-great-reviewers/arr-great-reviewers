@@ -208,6 +208,8 @@ Manual mappings of reviewer names to OpenReview profile IDs for cases where auto
 
 ## Contributor guide
 
+To add a new ARR cycle, follow the steps in [AGENTS.md](AGENTS.md).
+
 All code is formatted with `ruff` and type-checked with `pyright`. Please ensure
 `make build` completes successfully before opening a pull request.
 
