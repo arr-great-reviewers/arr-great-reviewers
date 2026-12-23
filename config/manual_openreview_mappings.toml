@@ -74,6 +74,29 @@
 "Yuhang Wu|Tsinghua University" = "~Yuhang_Wu9"
 "Yuyang Dai|Florida State University" = "~Yuyang_Dai4"
 
+# Top-100 reviewers of earlier cycles, picked the same way, plus people whose
+# affiliation ARR misspelled or left out ("nan").
+"Arul Menezes|nan" = "~Arul_Menezes1"
+"Benjamin Van Durme|Microsoft" = "~Benjamin_Van_Durme1"
+"Conghui He|Shanghai AI Lab" = "~Conghui_He2"
+"Dan Guo|Hefei University of Technology" = "~Dan_Guo1"
+"Hao Liang|Peking University" = "~Hao_Liang7"
+"Jianxin Li|Beihang University " = "~Jianxin_Li3"
+"Jianxin Liao|Beijing University of Posts and Telecommunications" = "~Jianxin_Liao2"
+"Jiho Kim|Korea Advanced Institute of Science & Technology" = "~Jiho_Kim1"
+"Kejian Shi|Department of Computer Science, Yale University" = "~Kejian_Shi2"
+"Lai Jiang|Shanghai Jiaotong University" = "~Lai_Jiang4"
+"Lluis Marquez|Universidad Politécnica de Cataluna" = "~Lluis_Marquez1"
+"Robert L. Logan IV|Dataminr" = "~Robert_L._Logan_IV1"
+"Vipul Kumar Rathore|Indian Institute of Technology Delhi" = "~Vipul_Kumar_Rathore1"
+"Xian Wu|Tencent" = "~Xian_Wu1"
+"Xiantao Zhang|Beijing University of Aeronautics and Astronautics" = "~Xiantao_Zhang3"
+"Xinyu Hu|Peking University" = "~Xinyu_Hu1"
+"Xuxin Cheng|Peking University" = "~Xuxin_Cheng3"
+"Yiming Chen|national university of singaore, National University of Singapore" = "~Yiming_Chen5"
+"Zheng Yuan|King's College London, University of London" = "~Zheng_Yuan1"
+"Zheyuan Zhang|Tsinghua University" = "~Zheyuan_Zhang3"
+
 # Institution shown for a reviewer on their profile, the leaderboards and search,
 # instead of the affiliation from their most recent ARR cycle. Per-cycle rows and
 # institution rankings keep the affiliation ARR reported for each cycle.
