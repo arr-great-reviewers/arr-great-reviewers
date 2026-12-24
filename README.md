@@ -83,6 +83,17 @@ If automatic lookup finds multiple candidate profiles, the candidates remain in
 `multiple_matches` as evidence but no profile ID is used until a manual mapping resolves
 the ambiguity.
 
+**`make compare-candidates CYCLES=2026_10`** prints the evidence for every reviewer who
+is still without a profile: affiliation in that year, papers that count under
+[ARR's reviewer rules](https://aclrollingreview.org/qualifications), the ACL Anthology
+page with the same ORCID, the homepage, and links shared by duplicate accounts. It
+suggests a profile when only one person fits, and never changes any file. To look at one
+person, or to search OpenReview by name again:
+
+```bash
+uv run python -m src.compare_candidates --reviewer "Jane Doe|Yale University" --search
+```
+
 ### Reviewer contact details
 
 - **`make contacts`** - Collect contact candidates for the top 100 reviewers overall (`--top-n` changes the cutoff)

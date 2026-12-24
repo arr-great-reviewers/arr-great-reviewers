@@ -42,16 +42,21 @@ the same hourly limit.
 
 ## 4. Resolve the reviewers who are left
 
-List everyone in the cycle without a profile:
+Most of them have several candidate profiles. Print the evidence for everyone in the
+cycle who has no profile yet:
 
 ```bash
-.venv/bin/python -m src.map_openreview_profiles check --top-n-per-cycle 5000 --cycles 2026_10 --show 100
+make compare-candidates CYCLES=2026_10
 ```
 
-Most of them have several candidate profiles, listed under `multiple_matches` in the
-mapping file. Pick one only if the evidence separates the candidates, and add it to
-`config/manual_openreview_mappings.toml`. The key is the name and institution exactly as
-ARR spells them, including doubled names and trailing spaces.
+The script takes about a minute for 50 reviewers. It compares affiliations, papers,
+ORCIDs, homepages and shared links, and suggests a profile when only one person fits. It
+never edits the config. Read the evidence, then copy the lines you agree with into
+`config/manual_openreview_mappings.toml`.
+
+The script stays silent when anyone else could be the reviewer, so go through the rest by
+hand. Pick a profile only if the evidence separates the candidates. The key is the name
+and institution exactly as ARR spells them, including doubled names and trailing spaces.
 
 Check in this order:
 
@@ -60,7 +65,9 @@ Check in this order:
 2. **Affiliation at the time of the cycle.** Rule out people who had left or had not
    arrived yet, and rejected or inactive profiles.
 3. **ORCID.** ACL Anthology author pages show a verified ORCID. If it is the one on the
-   OpenReview profile, the papers on that page are theirs.
+   OpenReview profile, the page is theirs. Some papers on it can still belong to a
+   namesake, because the Anthology guesses for papers submitted without an ORCID. The
+   script counts only papers linked to the ORCID.
 4. **Homepage or CV.** Many people list "Reviewer: ACL ARR".
 5. **ARR's reviewer rules** (https://aclrollingreview.org/qualifications). Since October
    2026, reviewers normally need 2 qualifying papers with a PhD, or 3 as a PhD student
@@ -73,7 +80,8 @@ Things that have gone wrong here:
   few papers, check their homepage or the ACL Anthology
 - The same paper can appear twice under different venue names, so count unique titles
 - For cycles before 2026_08, the stored candidate lists can miss people. Search
-  OpenReview by name again before picking
+  OpenReview by name again before picking, with
+  `.venv/bin/python -m src.compare_candidates --cycles 2025_10 --search`
 - If there is no match at all, look for a spelling difference. ARR wrote "UrAI" where
   OpenReview has "Ur-AI"
 - DBLP and logged-out OpenReview requests are blocked by bot checks. Use the OpenReview
@@ -81,13 +89,6 @@ Things that have gone wrong here:
 
 If two candidates still fit, leave the reviewer unlinked. They stay in the cycle's table
 without a profile page, which is better than crediting the wrong person.
-
-OpenReview calls that help, both with the login:
-
-- `POST https://api2.openreview.net/profiles/search` with `{"ids": [...]}` returns many
-  profiles in one request
-- `GET https://api2.openreview.net/notes?content.authorids=<id>` returns a person's
-  papers. Its limit is 1,500 requests an hour. Keep only notes readable by `everyone`
 
 ## 5. Build, commit and deploy
 

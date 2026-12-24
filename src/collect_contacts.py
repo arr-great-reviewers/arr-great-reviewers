@@ -136,37 +136,49 @@ class OpenReviewClient:
             raise typer.Exit(1)
         self.token = resp.json()["token"]
 
+    def _send(self, method: str, path: str, **kwargs) -> requests.Response:
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        return self.session.request(
+            method, f"{API}{path}", headers=headers, timeout=60, **kwargs
+        )
+
+    def _request(self, method: str, path: str, **kwargs) -> Dict:
+        resp = self._send(method, path, **kwargs)
+        if resp.status_code == 401:
+            self._refresh()
+            resp = self._send(method, path, **kwargs)
+        if resp.status_code == 429:
+            console.print(
+                f"[red]OpenReview rate limit hit; retry in {resp.headers.get('Retry-After', '?')}s.[/red]"
+            )
+            raise typer.Exit(1)
+        resp.raise_for_status()
+        return resp.json()
+
     def profiles(self, profile_ids: List[str]) -> Dict[str, Dict]:
         """Fetch profiles in batches (one request per 100 ids; the API allows ~100 requests/hour)."""
         found: Dict[str, Dict] = {}
         for start in range(0, len(profile_ids), 100):
             batch = profile_ids[start : start + 100]
-            for attempt in range(2):
-                resp = self.session.post(
-                    f"{API}/profiles/search",
-                    json={"ids": batch},
-                    headers={"Authorization": f"Bearer {self.token}"}
-                    if self.token
-                    else {},
-                    timeout=60,
-                )
-                if resp.status_code == 401 and attempt == 0:
-                    self._refresh()
-                    continue
-                if resp.status_code == 429:
-                    console.print(
-                        f"[red]OpenReview rate limit hit; retry in {resp.headers.get('Retry-After', '?')}s.[/red]"
-                    )
-                    raise typer.Exit(1)
-                resp.raise_for_status()
-                for profile in resp.json().get("profiles", []):
-                    found[profile["id"]] = profile
-                    # Profiles answer to any of their names' ids (e.g. ~Old_Name1).
-                    for name in profile.get("content", {}).get("names", []):
-                        if name.get("username"):
-                            found.setdefault(name["username"], profile)
-                break
+            data = self._request("POST", "/profiles/search", json={"ids": batch})
+            for profile in data.get("profiles", []):
+                found[profile["id"]] = profile
+                # Profiles answer to any of their names' ids (e.g. ~Old_Name1).
+                for name in profile.get("content", {}).get("names", []):
+                    if name.get("username"):
+                        found.setdefault(name["username"], profile)
         return found
+
+    def search(self, fullname: str) -> List[Dict]:
+        """Every profile with this name (the API allows 126 searches/hour)."""
+        params = {"fullname": fullname, "limit": 1000}
+        return self._request("GET", "/profiles/search", params=params)["profiles"]
+
+    def papers(self, profile_id: str) -> List[Dict]:
+        """The person's publicly readable papers (the API allows 1500 requests/hour)."""
+        params = {"content.authorids": profile_id, "limit": 1000}
+        notes = self._request("GET", "/notes", params=params)["notes"]
+        return [n for n in notes if "everyone" in (n.get("readers") or [])]
 
 
 # ------------------------------------------------------------------ Ranking

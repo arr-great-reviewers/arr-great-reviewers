@@ -17,6 +17,7 @@
 #   map-openreview-check    - Fail if any reviewers remain unmapped
 #   map-openreview-check-top - Fail if any top-N reviewers per cycle remain unmapped
 #   map-openreview-reprocess-top - Reprocess no-matches only for top-N reviewers per cycle
+#   compare-candidates      - Print evidence for reviewers with several candidate profiles (CYCLES=2026_10)
 #   contacts                - Collect contact candidates for the top 100 reviewers (data/contacts/)
 #
 # Fast development workflow:
@@ -25,7 +26,7 @@
 #   3. Use 'make build-single-institution' to test institution page functionality
 #   4. Use 'make build' for final complete build
 
-.PHONY: build build-mapped data metrics site site-fast site-single-reviewer site-single-institution build-fast build-single-reviewer build-single-institution map-openreview map-openreview-incremental map-openreview-check map-openreview-check-top map-openreview-reprocess-top contacts
+.PHONY: build build-mapped data metrics site site-fast site-single-reviewer site-single-institution build-fast build-single-reviewer build-single-institution map-openreview map-openreview-incremental map-openreview-check map-openreview-check-top map-openreview-reprocess-top compare-candidates contacts
 
 VENV=.venv
 PY=$(VENV)/bin/python
@@ -93,6 +94,9 @@ map-openreview: install
 
 map-openreview-incremental: install
 	$(PY) -m src.map_openreview_profiles incremental
+
+compare-candidates: install
+	$(PY) -m src.compare_candidates $(if $(CYCLES),--cycles $(CYCLES))
 
 contacts: install
 	$(PY) -m src.collect_contacts --top-n 100
