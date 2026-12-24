@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Collect contact details for the top-N overall reviewers.
 
-For each reviewer: fetch the OpenReview profile (homepage, masked email
-domains, scholarly links), crawl the homepage (plus its JS bundles and a few
+For each reviewer: fetch the OpenReview profile (homepage, web domains of current
+employers, scholarly links), crawl the homepage (plus its JS bundles and a few
 contact-like pages), and fall back to the first page of their recent papers
 on their ACL Anthology author page. Candidate addresses are ranked against
-the OpenReview email domains and the reviewer's name. Every row is meant to be
+those employer domains and the reviewer's name. Every row is meant to be
 checked by a human before anything is sent; output lands in data/contacts/
 (gitignored).
 """
@@ -20,6 +20,7 @@ import time
 import tomllib
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import unquote, urljoin, urlparse
@@ -182,6 +183,21 @@ class OpenReviewClient:
 
 
 # ------------------------------------------------------------------ Ranking
+
+
+def current_domains(content: Dict, today: date) -> List[str]:
+    """Web domains of the institutions the person is at now.
+
+    OpenReview stopped returning masked email addresses, so these stand in for the
+    email domains.
+    """
+    domains = set()
+    for position in content.get("history") or []:
+        end = re.search(r"\d{4}", str(position.get("end") or ""))
+        domain = (position.get("institution") or {}).get("domain") or ""
+        if domain and (not end or int(end.group()) >= today.year):
+            domains.add(domain.strip().lower())
+    return sorted(domains)
 
 
 def load_top_reviewers(db_file: Path, top_n: int) -> List[Dict]:
@@ -641,7 +657,7 @@ FIELDS = [
     "site_profile_url",
     "openreview_url",
     "homepage",
-    "openreview_email_domains",
+    "openreview_domains",
     "email",
     "confidence",
     "email_source",
@@ -664,12 +680,12 @@ def _apply(row: Dict, emails: Dict[str, str], stage: str, note: str) -> None:
         return
     ranked = sorted(
         candidates,
-        key=lambda e: -score_email(e, row["openreview_email_domains"], row["names"]),
+        key=lambda e: -score_email(e, row["openreview_domains"], row["names"]),
     )
     row["email"] = ranked[0]
     row["email_source"] = candidates[ranked[0]]
     row["confidence"] = confidence(
-        score_email(ranked[0], row["openreview_email_domains"], row["names"])
+        score_email(ranked[0], row["openreview_domains"], row["names"])
     )
     row["other_candidates"] = ranked[1:]
 
@@ -708,9 +724,7 @@ def main(
     for r in reviewers:
         profile = profiles.get(r["openreview_id"])
         content = (profile or {}).get("content", {})
-        domains = sorted(
-            {e.split("@", 1)[1].lower() for e in content.get("emails", []) if "@" in e}
-        )
+        domains = current_domains(content, date.today())
         rows.append(
             {
                 "rank": r["rank"],
@@ -733,7 +747,7 @@ def main(
                 "site_profile_url": f"{SITE}/reviewer/{r['openreview_id'].replace('~', '').replace('/', '-')}/",
                 "openreview_url": f"https://openreview.net/profile?id={r['openreview_id']}",
                 "homepage": (content.get("homepage") or "").strip(),
-                "openreview_email_domains": domains,
+                "openreview_domains": domains,
                 "dblp": content.get("dblp", ""),
                 "gscholar": content.get("gscholar", ""),
                 "aclanthology": content.get("aclanthology", ""),
@@ -766,7 +780,7 @@ def main(
         searches = list(
             pool.map(
                 lambda row: search_anthology(
-                    row["aclanthology"], row["names"], row["openreview_email_domains"]
+                    row["aclanthology"], row["names"], row["openreview_domains"]
                 ),
                 todo,
             )
@@ -781,7 +795,7 @@ def main(
         searches = list(
             pool.map(
                 lambda row: search_arxiv(
-                    row["name"], row["names"], row["openreview_email_domains"], throttle
+                    row["name"], row["names"], row["openreview_domains"], throttle
                 ),
                 todo,
             )
@@ -813,9 +827,7 @@ def main(
                 {
                     **row,
                     "status": "; ".join(row["status"]),
-                    "openreview_email_domains": "; ".join(
-                        row["openreview_email_domains"]
-                    ),
+                    "openreview_domains": "; ".join(row["openreview_domains"]),
                     "other_candidates": "; ".join(row.get("other_candidates", [])),
                 }
             )

@@ -112,10 +112,10 @@ an initials-style username (`th656`, `nv2006`, `cli`) on an institutional domain
 their OpenReview profile. arXiv name searches return namesakes, so arXiv addresses must
 be domain-confirmed.
 
-Each candidate is scored against the masked email domains OpenReview shows
-(`****@cmu.edu`): `high` means an institutional domain from the profile matches, or a
-gmail-style domain from the profile plus a name match; `medium` means only the name
-matches. Addresses that only the layout of a paper can attribute go in
+Each candidate is scored against the web domains of the person's current institutions
+on OpenReview (`cmu.edu`). `high` means the domain matches, and `medium` means only the
+name matches. Even a `high` address can belong to a colleague or a namesake at the same
+institution. Addresses that only the layout of a paper can attribute go in
 `data/contacts/manual_contacts.toml` (keyed by OpenReview id, with `email`, `source`,
 `note`); they override automatic results and are marked `manual`.
 
